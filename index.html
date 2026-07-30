@@ -1,478 +1,1051 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>3D Interactive Museum Walkthrough</title>
-    <style>
-        body {
-            margin: 0;
-            overflow: hidden;
-            background-color: #000;
-            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-            user-select: none;
-        }
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>3D Interactive Museum Walkthrough</title>
 
-        /* Discreet on-screen instructions */
-        #instructions-overlay {
-            position: absolute;
-            bottom: 20px;
-            left: 50%;
-            transform: translateX(-50%);
-            background: rgba(10, 10, 10, 0.6);
-            color: rgba(255, 255, 255, 0.7);
-            padding: 10px 20px;
-            border-radius: 30px;
-            font-size: 14px;
-            pointer-events: none;
-            z-index: 100;
-            text-align: center;
-            border: 1px solid rgba(255, 255, 255, 0.1);
-            backdrop-filter: blur(4px);
-            letter-spacing: 0.5px;
-        }
+<style>
+    html,
+    body {
+        width: 100%;
+        height: 100%;
+        margin: 0;
+        overflow: hidden;
+        background: #000;
+        font-family: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
+        user-select: none;
+    }
 
-        /* Start Screen */
-        #blocker {
-            position: absolute;
-            top: 0;
-            left: 0;
-            width: 100%;
-            height: 100%;
-            background: radial-gradient(circle at center, #222 0%, #000 100%);
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            z-index: 200;
-            color: white;
-            flex-direction: column;
-            text-align: center;
-        }
+    canvas {
+        display: block;
+    }
 
-        #blocker h1 {
-            font-size: 3rem;
-            margin-bottom: 10px;
-            font-weight: 300;
-            letter-spacing: 2px;
-        }
+    #instructions-overlay {
+        position: fixed;
+        bottom: 18px;
+        left: 50%;
+        z-index: 100;
+        transform: translateX(-50%);
+        padding: 10px 18px;
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        border-radius: 30px;
+        background: rgba(10, 10, 10, 0.62);
+        color: rgba(255, 255, 255, 0.78);
+        font-size: 13px;
+        line-height: 1.55;
+        text-align: center;
+        letter-spacing: 0.3px;
+        pointer-events: none;
+        backdrop-filter: blur(5px);
+    }
 
-        #blocker p {
-            color: #aaa;
-            margin-bottom: 40px;
-            font-size: 1.1rem;
-        }
+    #blocker {
+        position: fixed;
+        inset: 0;
+        z-index: 200;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex-direction: column;
+        padding: 30px;
+        color: white;
+        text-align: center;
+        background:
+            radial-gradient(circle at center, #252830 0%, #08090c 60%, #000 100%);
+    }
 
-        #start-btn {
-            background: transparent;
-            color: white;
-            border: 2px solid white;
-            padding: 15px 40px;
-            font-size: 18px;
-            cursor: pointer;
-            border-radius: 4px;
-            transition: all 0.3s ease;
-            text-transform: uppercase;
-            letter-spacing: 1px;
-        }
+    #blocker h1 {
+        margin: 0 0 12px;
+        font-size: clamp(36px, 6vw, 72px);
+        font-weight: 300;
+        letter-spacing: 5px;
+    }
 
-        #start-btn:hover {
-            background: white;
-            color: black;
-        }
+    #blocker p {
+        max-width: 670px;
+        margin: 0 0 32px;
+        color: #bec3cc;
+        font-size: 17px;
+        line-height: 1.7;
+    }
 
-        /* Crosshair */
-        #crosshair {
-            position: absolute;
-            top: 50%;
-            left: 50%;
-            width: 6px;
-            height: 6px;
-            background: rgba(255, 255, 255, 0.5);
-            border-radius: 50%;
-            transform: translate(-50%, -50%);
-            pointer-events: none;
-            z-index: 100;
-        }
-    </style>
-    <!-- Importing Three.js via CDN -->
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    #start-btn {
+        padding: 15px 38px;
+        border: 2px solid white;
+        border-radius: 5px;
+        background: transparent;
+        color: white;
+        font-size: 17px;
+        letter-spacing: 1px;
+        text-transform: uppercase;
+        cursor: pointer;
+        transition: 0.2s ease;
+    }
+
+    #start-btn:hover {
+        background: white;
+        color: black;
+    }
+
+    #crosshair {
+        position: fixed;
+        top: 50%;
+        left: 50%;
+        z-index: 100;
+        width: 7px;
+        height: 7px;
+        transform: translate(-50%, -50%);
+        border: 1px solid rgba(255, 255, 255, 0.65);
+        border-radius: 50%;
+        pointer-events: none;
+    }
+
+    #image-status {
+        position: fixed;
+        top: 16px;
+        left: 16px;
+        z-index: 110;
+        max-width: min(520px, 80vw);
+        padding: 9px 12px;
+        border-radius: 5px;
+        background: rgba(0, 0, 0, 0.58);
+        color: rgba(255, 255, 255, 0.72);
+        font-size: 12px;
+        line-height: 1.45;
+        pointer-events: none;
+    }
+</style>
+
+<!--
+    This loads the Three.js engine.
+
+    The museum itself and all of your image files can remain in the
+    same local folder. An Internet connection is needed for this one
+    Three.js library unless you download three.min.js separately.
+-->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 </head>
+
 <body>
 
-    <div id="instructions-overlay">
-        🖱️ <b>Mouse:</b> Move to look · Hold Left-Click to walk<br>
-        ⌨️ <b>Keyboard:</b> Arrow keys to move and turn
-    </div>
+<div id="instructions-overlay">
+    Mouse: move to look around · Hold left button to walk<br>
+    Keyboard: Up/Down walk · Left/Right turn · Escape releases the mouse
+</div>
 
-    <div id="crosshair"></div>
+<div id="crosshair"></div>
+<div id="image-status">Loading museum artwork...</div>
 
-    <div id="blocker">
-        <h1>THE VIRTUAL GALLERY</h1>
-        <p>A Breathtaking 3D Museum Experience</p>
-        <button id="start-btn">Click to Enter</button>
-    </div>
+<div id="blocker">
+    <h1>THE VIRTUAL GALLERY</h1>
+    <p>
+        Walk through a main lobby and four exhibition rooms.
+        Your image files are loaded directly from the same folder as this HTML page.
+    </p>
+    <button id="start-btn">Click to Enter</button>
+</div>
 
-    <script>
-        // --- 1. Basic Setup (Scene, Camera, Renderer) ---
-        const scene = new THREE.Scene();
-        scene.background = new THREE.Color(0x050505);
-        scene.fog = new THREE.FogExp2(0x050505, 0.015); // Adds depth/atmosphere
+<script>
+"use strict";
 
-        const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
-        camera.position.set(0, 8, 0); // Player eye level
+/* ============================================================
+   1. BASIC THREE.JS SETUP
+   ============================================================ */
 
-        const renderer = new THREE.WebGLRenderer({ antialias: true });
-        renderer.setSize(window.innerWidth, window.innerHeight);
-        renderer.shadowMap.enabled = true;
-        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-        document.body.appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x050505);
+scene.fog = new THREE.FogExp2(0x050505, 0.015);
 
-        // --- 2. Lighting (Atmosphere) ---
-        const ambientLight = new THREE.AmbientLight(0xffffff, 0.2);
-        scene.add(ambientLight);
+const camera = new THREE.PerspectiveCamera(
+    75,
+    window.innerWidth / window.innerHeight,
+    0.1,
+    1000
+);
 
-        // --- 3. Materials & Textures ---
-        // Procedural glossy floor tile texture
-        const tileCanvas = document.createElement('canvas');
-        tileCanvas.width = 256; tileCanvas.height = 256;
-        const ctxTile = tileCanvas.getContext('2d');
-        ctxTile.fillStyle = '#111'; ctxTile.fillRect(0,0,256,256);
-        ctxTile.strokeStyle = '#222'; ctxTile.lineWidth = 2;
-        ctxTile.strokeRect(0,0,256,256);
-        const tileTexture = new THREE.CanvasTexture(tileCanvas);
-        tileTexture.wrapS = tileTexture.wrapT = THREE.RepeatWrapping;
-        tileTexture.repeat.set(20, 20);
+camera.position.set(0, 8, 8);
 
-        const floorMat = new THREE.MeshStandardMaterial({ 
-            color: 0x2a2a2a, 
-            roughness: 0.1, // Highly reflective
-            metalness: 0.3,
-            map: tileTexture
-        });
+const renderer = new THREE.WebGLRenderer({
+    antialias: true,
+    powerPreference: "high-performance"
+});
 
-        const wallMat = new THREE.MeshStandardMaterial({ 
-            color: 0xefefef, 
-            roughness: 0.9, 
-            metalness: 0.0 
-        });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.outputEncoding = THREE.sRGBEncoding;
 
-        const ceilingMat = new THREE.MeshStandardMaterial({
-            color: 0x111111,
-            roughness: 0.8
-        });
+document.body.appendChild(renderer.domElement);
 
-        const collidables = []; // For collision detection
 
-        // --- 4. Building the Museum (Lobby + 4 Rooms) ---
-        // Helper function to create walls
-        function createWall(x, z, width, depth) {
-            const height = 20;
-            const geo = new THREE.BoxGeometry(width, height, depth);
-            const mesh = new THREE.Mesh(geo, wallMat);
-            mesh.position.set(x, height / 2, z);
-            mesh.castShadow = true;
-            mesh.receiveShadow = true;
-            scene.add(mesh);
-            collidables.push(mesh);
-        }
+/* ============================================================
+   2. LIGHTING
+   ============================================================ */
 
-        // Helper function to create floors/ceilings
-        function createFloorAndCeiling(x, z, size) {
-            const geo = new THREE.PlaneGeometry(size, size);
-            
-            // Floor
-            const floor = new THREE.Mesh(geo, floorMat);
-            floor.rotation.x = -Math.PI / 2;
-            floor.position.set(x, 0, z);
-            floor.receiveShadow = true;
-            scene.add(floor);
+const ambientLight = new THREE.AmbientLight(0xffffff, 0.28);
+scene.add(ambientLight);
 
-            // Ceiling
-            const ceiling = new THREE.Mesh(geo, ceilingMat);
-            ceiling.rotation.x = Math.PI / 2;
-            ceiling.position.set(x, 20, z);
-            scene.add(ceiling);
-        }
+const lobbyLight = new THREE.PointLight(0xffffff, 1.1, 100);
+lobbyLight.position.set(0, 15, 0);
+lobbyLight.castShadow = true;
+scene.add(lobbyLight);
 
-        const roomSize = 40;
-        const half = roomSize / 2;
-        const gap = 12; // Doorway width
 
-        // Build Main Lobby (Center: 0,0)
-        createFloorAndCeiling(0, 0, roomSize);
-        createWall(-half + (half-gap/2)/2, 0, half - gap/2, 1); // North-Left inner (Wait, simplified generation below)
-        
-        // Simplified Wall Generation for Plus-Shaped Museum
-        // Lobby Walls (with gaps on all 4 sides)
-        createWall(-14, -20, 12, 1); createWall(14, -20, 12, 1); // North doorways
-        createWall(-14, 20, 12, 1);  createWall(14, 20, 12, 1);  // South doorways
-        createWall(-20, -14, 1, 12); createWall(-20, 14, 1, 12); // West doorways
-        createWall(20, -14, 1, 12);  createWall(20, 14, 1, 12);  // East doorways
+/* ============================================================
+   3. FLOOR, WALL, AND CEILING MATERIALS
+   ============================================================ */
 
-        // Room 1: North (0, -40)
-        createFloorAndCeiling(0, -40, roomSize);
-        createWall(0, -60, 40, 1); // Back wall
-        createWall(-20, -40, 1, 40); // Left wall
-        createWall(20, -40, 1, 40);  // Right wall
+const tileCanvas = document.createElement("canvas");
+tileCanvas.width = 256;
+tileCanvas.height = 256;
 
-        // Room 2: South (0, 40)
-        createFloorAndCeiling(0, 40, roomSize);
-        createWall(0, 60, 40, 1);
-        createWall(-20, 40, 1, 40);
-        createWall(20, 40, 1, 40);
+const tileContext = tileCanvas.getContext("2d");
+tileContext.fillStyle = "#111111";
+tileContext.fillRect(0, 0, 256, 256);
+tileContext.strokeStyle = "#252525";
+tileContext.lineWidth = 3;
+tileContext.strokeRect(0, 0, 256, 256);
 
-        // Room 3: East (40, 0)
-        createFloorAndCeiling(40, 0, roomSize);
-        createWall(60, 0, 1, 40);
-        createWall(40, -20, 40, 1);
-        createWall(40, 20, 40, 1);
+const tileTexture = new THREE.CanvasTexture(tileCanvas);
+tileTexture.wrapS = THREE.RepeatWrapping;
+tileTexture.wrapT = THREE.RepeatWrapping;
+tileTexture.repeat.set(20, 20);
+tileTexture.anisotropy = renderer.capabilities.getMaxAnisotropy();
 
-        // Room 4: West (-40, 0)
-        createFloorAndCeiling(-40, 0, roomSize);
-        createWall(-60, 0, 1, 40);
-        createWall(-40, -20, 40, 1);
-        createWall(-40, 20, 40, 1);
+const floorMaterial = new THREE.MeshStandardMaterial({
+    color: 0x2a2a2a,
+    roughness: 0.18,
+    metalness: 0.25,
+    map: tileTexture
+});
 
-        // Pre-compute bounding boxes for collision
-        const wallBoxes = collidables.map(mesh => new THREE.Box3().setFromObject(mesh));
+const wallMaterial = new THREE.MeshStandardMaterial({
+    color: 0xefefef,
+    roughness: 0.9,
+    metalness: 0
+});
 
-        // --- 5. Breathtaking Atmosphere (Lights & Sculptures) ---
-        // Lobby light
-        const lobbyLight = new THREE.PointLight(0xffffff, 1, 100);
-        lobbyLight.position.set(0, 15, 0);
-        lobbyLight.castShadow = true;
-        scene.add(lobbyLight);
+const ceilingMaterial = new THREE.MeshStandardMaterial({
+    color: 0x111111,
+    roughness: 0.8
+});
 
-        // Centerpiece sculpture in lobby
-        const sculptGeo = new THREE.TorusKnotGeometry(2, 0.5, 100, 16);
-        const sculptMat = new THREE.MeshStandardMaterial({ color: 0xffaa00, metalness: 0.8, roughness: 0.2 });
-        const sculpture = new THREE.Mesh(sculptGeo, sculptMat);
-        sculpture.position.set(0, 5, 0);
-        sculpture.castShadow = true;
-        scene.add(sculpture);
+const frameMaterial = new THREE.MeshStandardMaterial({
+    color: 0x171717,
+    roughness: 0.48,
+    metalness: 0.18
+});
 
-        // Room Lights (Colored for aesthetics)
-        const colors = [0xffaa66, 0x66aaff, 0xaaff66, 0xff66aa]; // Warm, Blue, Green, Pink
-        const roomCenters = [
-            {x: 0, z: -40}, {x: 0, z: 40}, {x: 40, z: 0}, {x: -40, z: 0}
-        ];
-        roomCenters.forEach((pos, i) => {
-            const light = new THREE.PointLight(colors[i], 0.8, 60);
-            light.position.set(pos.x, 12, pos.z);
-            light.castShadow = true;
-            scene.add(light);
-        });
+const frameBackingMaterial = new THREE.MeshStandardMaterial({
+    color: 0x080808,
+    roughness: 0.85
+});
 
-        // --- 6. Paintings / Images ---
-        function createPainting(x, y, z, rotationY, titleText) {
-            // HOW TO USE YOUR OWN IMAGES:
-            // 1. Uncomment the lines below.
-            // 2. Replace 'your_image.jpg' with your actual image path.
-            // 3. Comment out the canvas texture generation code below it.
-            
-            // const textureLoader = new THREE.TextureLoader();
-            // const texture = textureLoader.load('your_image.jpg');
 
-            // --- START CANVAS TEXTURE (Placeholder Alt Text) ---
-            const pCanvas = document.createElement('canvas');
-            pCanvas.width = 512; pCanvas.height = 512;
-            const pCtx = pCanvas.getContext('2d');
-            pCtx.fillStyle = '#f4f4f4'; pCtx.fillRect(0,0,512,512); // Canvas background
-            pCtx.strokeStyle = '#222'; pCtx.lineWidth = 10; pCtx.strokeRect(5,5,502,502); // Inner border
-            pCtx.fillStyle = '#333';
-            pCtx.font = '30px sans-serif';
-            pCtx.textAlign = 'center';
-            pCtx.fillText("Image Space", 256, 200);
-            pCtx.font = '20px sans-serif';
-            pCtx.fillStyle = '#666';
-            pCtx.fillText("Alt: " + titleText, 256, 250);
-            pCtx.fillText("(Replace in code)", 256, 280);
-            const texture = new THREE.CanvasTexture(pCanvas);
-            // --- END CANVAS TEXTURE ---
+/* ============================================================
+   4. BUILD THE MUSEUM
+   ============================================================ */
 
-            const pGeo = new THREE.PlaneGeometry(10, 10);
-            const pMat = new THREE.MeshStandardMaterial({ map: texture, roughness: 0.5 });
-            const painting = new THREE.Mesh(pGeo, pMat);
-            
-            painting.position.set(x, y, z);
-            painting.rotation.y = rotationY;
-            scene.add(painting);
+const collidables = [];
 
-            // Frame for the painting
-            const frameGeo = new THREE.BoxGeometry(10.5, 10.5, 0.2);
-            const frameMat = new THREE.MeshStandardMaterial({ color: 0x111111 });
-            const frame = new THREE.Mesh(frameGeo, frameMat);
-            frame.position.copy(painting.position);
-            frame.rotation.copy(painting.rotation);
-            frame.translateZ(-0.1); // Move slightly behind painting
-            scene.add(frame);
+function createWall(x, z, width, depth) {
+    const height = 20;
 
-            // SpotLight for the painting
-            const spotLight = new THREE.SpotLight(0xffffff, 0.5);
-            spotLight.position.copy(painting.position);
-            spotLight.position.y += 10;
-            // Move spotlight back relative to painting rotation
-            spotLight.position.x += Math.sin(rotationY) * 10;
-            spotLight.position.z += Math.cos(rotationY) * 10;
-            spotLight.target = painting;
-            spotLight.angle = Math.PI / 6;
-            spotLight.penumbra = 0.5;
-            scene.add(spotLight);
-        }
+    const geometry = new THREE.BoxGeometry(width, height, depth);
+    const wall = new THREE.Mesh(geometry, wallMaterial);
 
-        const pHeight = 8;
-        // Room 1 (North)
-        createPainting(0, pHeight, -59.4, 0, "Beautiful Landscape will be here soon");
-        createPainting(-19.4, pHeight, -40, Math.PI/2, "Portrait painting will be here soon");
-        createPainting(19.4, pHeight, -40, -Math.PI/2, "Abstract art will be here soon");
+    wall.position.set(x, height / 2, z);
+    wall.castShadow = true;
+    wall.receiveShadow = true;
 
-        // Room 2 (South)
-        createPainting(0, pHeight, 59.4, Math.PI, "Historical piece will be here soon");
-        createPainting(-19.4, pHeight, 40, Math.PI/2, "Modern art will be here soon");
+    scene.add(wall);
+    collidables.push(wall);
+}
 
-        // Room 3 (East)
-        createPainting(59.4, pHeight, 0, -Math.PI/2, "Sculpture photo will be here soon");
-        createPainting(40, pHeight, -19.4, 0, "Classic painting will be here soon");
-        createPainting(40, pHeight, 19.4, Math.PI, "Watercolor will be here soon");
+function createFloorAndCeiling(x, z, size) {
+    const geometry = new THREE.PlaneGeometry(size, size);
 
-        // Room 4 (West)
-        createPainting(-59.4, pHeight, 0, Math.PI/2, "Nature photography will be here soon");
-        createPainting(-40, pHeight, -19.4, 0, "Digital art will be here soon");
+    const floor = new THREE.Mesh(geometry, floorMaterial);
+    floor.rotation.x = -Math.PI / 2;
+    floor.position.set(x, 0, z);
+    floor.receiveShadow = true;
+    scene.add(floor);
 
-        // --- 7. Controls & Interactivity ---
-        let yaw = 0;
-        let pitch = 0;
-        let isPointerLocked = false;
-        let isMouseDown = false;
-        const keys = { ArrowUp: false, ArrowDown: false, ArrowLeft: false, ArrowRight: false };
+    const ceiling = new THREE.Mesh(geometry, ceilingMaterial);
+    ceiling.rotation.x = Math.PI / 2;
+    ceiling.position.set(x, 20, z);
+    scene.add(ceiling);
+}
 
-        const blocker = document.getElementById('blocker');
-        const startBtn = document.getElementById('start-btn');
+const roomSize = 40;
 
-        // Pointer Lock API Setup
-        document.body.requestPointerLock = document.body.requestPointerLock || document.body.mozRequestPointerLock;
-        
-        startBtn.addEventListener('click', () => {
-            document.body.requestPointerLock();
-        });
+/* Main lobby */
+createFloorAndCeiling(0, 0, roomSize);
 
-        document.addEventListener('pointerlockchange', () => {
-            if (document.pointerLockElement === document.body) {
-                isPointerLocked = true;
-                blocker.style.display = 'none';
-            } else {
-                isPointerLocked = false;
-                blocker.style.display = 'flex';
-                keys.ArrowUp = keys.ArrowDown = keys.ArrowLeft = keys.ArrowRight = false; // Reset keys on pause
+/* Lobby walls with four large doorways */
+createWall(-14, -20, 12, 1);
+createWall(14, -20, 12, 1);
+
+createWall(-14, 20, 12, 1);
+createWall(14, 20, 12, 1);
+
+createWall(-20, -14, 1, 12);
+createWall(-20, 14, 1, 12);
+
+createWall(20, -14, 1, 12);
+createWall(20, 14, 1, 12);
+
+/* North room */
+createFloorAndCeiling(0, -40, roomSize);
+createWall(0, -60, 40, 1);
+createWall(-20, -40, 1, 40);
+createWall(20, -40, 1, 40);
+
+/* South room */
+createFloorAndCeiling(0, 40, roomSize);
+createWall(0, 60, 40, 1);
+createWall(-20, 40, 1, 40);
+createWall(20, 40, 1, 40);
+
+/* East room */
+createFloorAndCeiling(40, 0, roomSize);
+createWall(60, 0, 1, 40);
+createWall(40, -20, 40, 1);
+createWall(40, 20, 40, 1);
+
+/* West room */
+createFloorAndCeiling(-40, 0, roomSize);
+createWall(-60, 0, 1, 40);
+createWall(-40, -20, 40, 1);
+createWall(-40, 20, 40, 1);
+
+/* Calculate wall collision boxes after all walls are built. */
+const wallBoxes = collidables.map(
+    wall => new THREE.Box3().setFromObject(wall)
+);
+
+
+/* ============================================================
+   5. LOBBY SCULPTURE AND ROOM LIGHTS
+   ============================================================ */
+
+const sculptureGeometry = new THREE.TorusKnotGeometry(2, 0.5, 100, 16);
+
+const sculptureMaterial = new THREE.MeshStandardMaterial({
+    color: 0xffaa00,
+    metalness: 0.8,
+    roughness: 0.2
+});
+
+const sculpture = new THREE.Mesh(
+    sculptureGeometry,
+    sculptureMaterial
+);
+
+sculpture.position.set(0, 5, 0);
+sculpture.castShadow = true;
+scene.add(sculpture);
+
+const roomColors = [
+    0xffaa66,
+    0x66aaff,
+    0xaaff66,
+    0xff66aa
+];
+
+const roomCenters = [
+    { x: 0, z: -40 },
+    { x: 0, z: 40 },
+    { x: 40, z: 0 },
+    { x: -40, z: 0 }
+];
+
+roomCenters.forEach((position, index) => {
+    const light = new THREE.PointLight(
+        roomColors[index],
+        0.82,
+        60
+    );
+
+    light.position.set(position.x, 12, position.z);
+    scene.add(light);
+});
+
+
+/* ============================================================
+   6. CHANGE ONLY THESE IMAGE FILENAMES
+   ============================================================ */
+
+/*
+    Put this HTML file and your images together in one folder:
+
+        index.html
+        image01.jpg
+        image02.jpg
+        image03.jpg
+        image04.jpg
+        image05.jpg
+        image06.jpg
+        image07.jpg
+        image08.jpg
+        image09.jpg
+        image10.jpg
+
+    To use your own names, change only the file values below.
+
+    Examples:
+
+        file: "RomanBathJetSki.png"
+        file: "My Painting.jpg"
+        file: "images/photo01.jpg"
+
+    Use relative filenames. Do not enter a full C:\ Windows path.
+*/
+
+const PAINTINGS = [
+    {
+        file: "RomanBathJetSki.jpg",
+        title: "North Gallery Center",
+        x: 0,
+        y: 8,
+        z: -59.35,
+        rotationY: 0
+    },
+    {
+        file: "RomanBathJetSkiTeddybear.jpg",
+        title: "North Gallery Left",
+        x: -19.35,
+        y: 8,
+        z: -40,
+        rotationY: Math.PI / 2
+    },
+    {
+        file: "RomanBathWaterSlideLifeGuards.jpg",
+        title: "North Gallery Right",
+        x: 19.35,
+        y: 8,
+        z: -40,
+        rotationY: -Math.PI / 2
+    },
+
+    {
+        file: "RomanBathWaterSlidesJetSki.jpg",
+        title: "South Gallery Center",
+        x: 0,
+        y: 8,
+        z: 59.35,
+        rotationY: Math.PI
+    },
+    {
+        file: "image05.jpg",
+        title: "South Gallery Left",
+        x: -19.35,
+        y: 8,
+        z: 40,
+        rotationY: Math.PI / 2
+    },
+
+    {
+        file: "image06.jpg",
+        title: "East Gallery Center",
+        x: 59.35,
+        y: 8,
+        z: 0,
+        rotationY: -Math.PI / 2
+    },
+    {
+        file: "image07.jpg",
+        title: "East Gallery North Wall",
+        x: 40,
+        y: 8,
+        z: -19.35,
+        rotationY: 0
+    },
+    {
+        file: "image08.jpg",
+        title: "East Gallery South Wall",
+        x: 40,
+        y: 8,
+        z: 19.35,
+        rotationY: Math.PI
+    },
+
+    {
+        file: "image09.jpg",
+        title: "West Gallery Center",
+        x: -59.35,
+        y: 8,
+        z: 0,
+        rotationY: Math.PI / 2
+    },
+    {
+        file: "image10.jpg",
+        title: "West Gallery North Wall",
+        x: -40,
+        y: 8,
+        z: -19.35,
+        rotationY: 0
+    }
+];
+
+
+/* ============================================================
+   7. PLACEHOLDER TEXTURE
+   ============================================================ */
+
+function createPlaceholderTexture(title, filename) {
+    const placeholderCanvas = document.createElement("canvas");
+    placeholderCanvas.width = 1000;
+    placeholderCanvas.height = 700;
+
+    const context = placeholderCanvas.getContext("2d");
+
+    const gradient = context.createLinearGradient(
+        0,
+        0,
+        1000,
+        700
+    );
+
+    gradient.addColorStop(0, "#202838");
+    gradient.addColorStop(0.5, "#3a2e2b");
+    gradient.addColorStop(1, "#735f3b");
+
+    context.fillStyle = gradient;
+    context.fillRect(0, 0, 1000, 700);
+
+    for (let index = 0; index < 15; index++) {
+        const x = 70 + ((index * 137) % 850);
+        const y = 60 + ((index * 89) % 470);
+        const radius = 30 + ((index * 31) % 95);
+
+        context.beginPath();
+        context.arc(x, y, radius, 0, Math.PI * 2);
+        context.fillStyle =
+            index % 2 === 0
+                ? "rgba(255,255,255,0.10)"
+                : "rgba(0,0,0,0.14)";
+        context.fill();
+    }
+
+    context.fillStyle = "rgba(0, 0, 0, 0.66)";
+    context.fillRect(0, 505, 1000, 195);
+
+    context.textAlign = "center";
+
+    context.fillStyle = "#ffffff";
+    context.font = "38px Arial";
+    context.fillText(title, 500, 570);
+
+    context.fillStyle = "#d5d8de";
+    context.font = "25px Arial";
+    context.fillText(
+        "Image not found: " + filename,
+        500,
+        620
+    );
+
+    context.font = "22px Arial";
+    context.fillText(
+        "Place the image in the same folder as index.html",
+        500,
+        660
+    );
+
+    const texture = new THREE.CanvasTexture(placeholderCanvas);
+    texture.encoding = THREE.sRGBEncoding;
+    texture.anisotropy = renderer.capabilities.getMaxAnisotropy();
+
+    return texture;
+}
+
+
+/* ============================================================
+   8. CREATE A FLICKER-FREE PAINTING
+   ============================================================ */
+
+/*
+    The original version used one solid box behind the image.
+
+    The front face of that box occupied almost the same 3D space
+    as the painting plane. The graphics card could not consistently
+    decide which surface was in front. That is called z-fighting,
+    and it appears as flickering.
+
+    This version fixes it by:
+
+    1. Making the frame from four separate border pieces.
+    2. Keeping those border pieces away from the image surface.
+    3. Moving the image plane forward from both the wall and frame.
+    4. Using polygon offset as an additional depth safeguard.
+*/
+
+const textureLoader = new THREE.TextureLoader();
+const maxAnisotropy = renderer.capabilities.getMaxAnisotropy();
+
+let loadedImageCount = 0;
+let missingImageCount = 0;
+
+function updateImageStatus() {
+    const status = document.getElementById("image-status");
+    const completed = loadedImageCount + missingImageCount;
+
+    if (completed < PAINTINGS.length) {
+        status.textContent =
+            "Loading artwork: " +
+            completed +
+            " of " +
+            PAINTINGS.length;
+        return;
+    }
+
+    if (missingImageCount === 0) {
+        status.textContent =
+            "All " +
+            loadedImageCount +
+            " artwork images loaded.";
+    } else {
+        status.textContent =
+            loadedImageCount +
+            " images loaded. " +
+            missingImageCount +
+            " missing image file(s) are showing placeholders.";
+    }
+}
+
+function createPainting(paintingData) {
+    const artworkWidth = 10;
+    const artworkHeight = 7;
+    const frameThickness = 0.48;
+    const frameDepth = 0.30;
+
+    const paintingGroup = new THREE.Group();
+
+    paintingGroup.position.set(
+        paintingData.x,
+        paintingData.y,
+        paintingData.z
+    );
+
+    paintingGroup.rotation.y = paintingData.rotationY;
+
+    /*
+        Backing board sits behind the image.
+        Its front surface is still behind the image plane.
+    */
+    const backingGeometry = new THREE.BoxGeometry(
+        artworkWidth + 0.18,
+        artworkHeight + 0.18,
+        0.12
+    );
+
+    const backing = new THREE.Mesh(
+        backingGeometry,
+        frameBackingMaterial
+    );
+
+    backing.position.z = -0.11;
+    paintingGroup.add(backing);
+
+    /*
+        Four separate frame pieces.
+
+        Because the frame does not have a solid front face across
+        the center, it cannot overlap the image and cause flicker.
+    */
+    const horizontalFrameGeometry = new THREE.BoxGeometry(
+        artworkWidth + frameThickness * 2,
+        frameThickness,
+        frameDepth
+    );
+
+    const verticalFrameGeometry = new THREE.BoxGeometry(
+        frameThickness,
+        artworkHeight,
+        frameDepth
+    );
+
+    const topFrame = new THREE.Mesh(
+        horizontalFrameGeometry,
+        frameMaterial
+    );
+
+    topFrame.position.set(
+        0,
+        artworkHeight / 2 + frameThickness / 2,
+        0
+    );
+
+    const bottomFrame = topFrame.clone();
+    bottomFrame.position.y =
+        -artworkHeight / 2 - frameThickness / 2;
+
+    const leftFrame = new THREE.Mesh(
+        verticalFrameGeometry,
+        frameMaterial
+    );
+
+    leftFrame.position.set(
+        -artworkWidth / 2 - frameThickness / 2,
+        0,
+        0
+    );
+
+    const rightFrame = leftFrame.clone();
+    rightFrame.position.x =
+        artworkWidth / 2 + frameThickness / 2;
+
+    paintingGroup.add(
+        topFrame,
+        bottomFrame,
+        leftFrame,
+        rightFrame
+    );
+
+    /*
+        Start with a placeholder so the painting is never blank.
+    */
+    const placeholderTexture = createPlaceholderTexture(
+        paintingData.title,
+        paintingData.file
+    );
+
+    const pictureMaterial = new THREE.MeshStandardMaterial({
+        map: placeholderTexture,
+        roughness: 0.62,
+        metalness: 0,
+        side: THREE.FrontSide,
+
+        /*
+            Polygon offset provides extra protection against
+            depth flicker at long viewing distances.
+        */
+        polygonOffset: true,
+        polygonOffsetFactor: -2,
+        polygonOffsetUnits: -2
+    });
+
+    const pictureGeometry = new THREE.PlaneGeometry(
+        artworkWidth,
+        artworkHeight
+    );
+
+    const picture = new THREE.Mesh(
+        pictureGeometry,
+        pictureMaterial
+    );
+
+    /*
+        The frame front is at approximately z = 0.15.
+        The image is at z = 0.21, so the surfaces never overlap.
+    */
+    picture.position.z = 0.21;
+    picture.renderOrder = 2;
+
+    paintingGroup.add(picture);
+    scene.add(paintingGroup);
+
+    /*
+        Load the hardcoded relative filename.
+
+        Successful images replace the placeholder.
+        Missing images leave the placeholder in place.
+    */
+    textureLoader.load(
+        paintingData.file,
+
+        loadedTexture => {
+            loadedTexture.encoding = THREE.sRGBEncoding;
+            loadedTexture.anisotropy = maxAnisotropy;
+            loadedTexture.minFilter = THREE.LinearMipmapLinearFilter;
+            loadedTexture.magFilter = THREE.LinearFilter;
+            loadedTexture.generateMipmaps = true;
+
+            const oldTexture = pictureMaterial.map;
+
+            pictureMaterial.map = loadedTexture;
+            pictureMaterial.needsUpdate = true;
+
+            if (oldTexture && oldTexture !== loadedTexture) {
+                oldTexture.dispose();
             }
-        });
 
-        // Mouse Look
-        document.addEventListener('mousemove', (e) => {
-            if (isPointerLocked) {
-                yaw -= e.movementX * 0.002;
-                pitch -= e.movementY * 0.002;
-                pitch = Math.max(-Math.PI/2, Math.min(Math.PI/2, pitch));
-                camera.rotation.set(pitch, yaw, 0, 'YXZ');
-            }
-        });
+            loadedImageCount++;
+            updateImageStatus();
+        },
 
-        // Mouse Walk (Hold Left Click)
-        document.addEventListener('mousedown', (e) => {
-            if (e.button === 0 && isPointerLocked) isMouseDown = true;
-        });
-        document.addEventListener('mouseup', (e) => {
-            if (e.button === 0) isMouseDown = false;
-        });
+        undefined,
 
-        // Keyboard Fallback
-        document.addEventListener('keydown', (e) => {
-            if (keys.hasOwnProperty(e.code) && isPointerLocked) keys[e.code] = true;
-        });
-        document.addEventListener('keyup', (e) => {
-            if (keys.hasOwnProperty(e.code)) keys[e.code] = false;
-        });
+        () => {
+            missingImageCount++;
+            updateImageStatus();
+        }
+    );
 
-        // --- 8. Animation & Movement Loop ---
-        const clock = new THREE.Clock();
-        const speed = 0.3; // Walking speed
+    /*
+        Soft spotlight aimed at this artwork.
+    */
+    const spotlight = new THREE.SpotLight(
+        0xffffff,
+        0.46,
+        35,
+        Math.PI / 6,
+        0.55,
+        1.4
+    );
 
-        function animate() {
-            requestAnimationFrame(animate);
+    spotlight.position.set(0, 8, 7);
+    spotlight.target = picture;
 
-            const delta = clock.getDelta();
-            const time = clock.getElapsedTime();
+    paintingGroup.add(spotlight);
+}
 
-            // Rotate lobby sculpture slowly
-            sculpture.rotation.x = time * 0.5;
-            sculpture.rotation.y = time * 0.5;
+PAINTINGS.forEach(createPainting);
 
-            if (isPointerLocked) {
-                // Keyboard turning fallback
-                if (keys.ArrowLeft) yaw += 0.04;
-                if (keys.ArrowRight) yaw -= 0.04;
-                camera.rotation.set(pitch, yaw, 0, 'YXZ');
 
-                // Determine forward/backward intent
-                let isMovingForward = isMouseDown || keys.ArrowUp;
-                let isMovingBackward = keys.ArrowDown;
+/* ============================================================
+   9. FIRST-PERSON CONTROLS
+   ============================================================ */
 
-                let velocity = new THREE.Vector3();
-                let dir = new THREE.Vector3();
-                
-                if (isMovingForward || isMovingBackward) {
-                    camera.getWorldDirection(dir);
-                    dir.y = 0; // Lock movement to horizontal plane
-                    dir.normalize();
+let yaw = 0;
+let pitch = 0;
+let museumActive = false;
+let isPointerLocked = false;
+let isMouseDown = false;
 
-                    if (isMovingForward) velocity.addScaledVector(dir, speed);
-                    if (isMovingBackward) velocity.addScaledVector(dir, -speed);
-                }
+const keys = {
+    ArrowUp: false,
+    ArrowDown: false,
+    ArrowLeft: false,
+    ArrowRight: false
+};
 
-                // Apply Movement with Smooth Collision Detection
-                if (velocity.lengthSq() > 0) {
-                    // Try moving on X axis
-                    const nextPosX = camera.position.clone();
-                    nextPosX.x += velocity.x;
-                    const boxX = new THREE.Box3(
-                        new THREE.Vector3(nextPosX.x - 1, 0, nextPosX.z - 1),
-                        new THREE.Vector3(nextPosX.x + 1, 10, nextPosX.z + 1)
-                    );
-                    
-                    let collX = false;
-                    for (let box of wallBoxes) {
-                        if (box.intersectsBox(boxX)) { collX = true; break; }
-                    }
-                    if (!collX) camera.position.x = nextPosX.x;
+const blocker = document.getElementById("blocker");
+const startButton = document.getElementById("start-btn");
 
-                    // Try moving on Z axis
-                    const nextPosZ = camera.position.clone();
-                    nextPosZ.z += velocity.z;
-                    const boxZ = new THREE.Box3(
-                        new THREE.Vector3(nextPosZ.x - 1, 0, nextPosZ.z - 1),
-                        new THREE.Vector3(nextPosZ.x + 1, 10, nextPosZ.z + 1)
-                    );
+function requestMuseumPointerLock() {
+    if (
+        document.pointerLockElement !== renderer.domElement &&
+        renderer.domElement.requestPointerLock
+    ) {
+        try {
+            renderer.domElement.requestPointerLock();
+        } catch (error) {
+            /*
+                The keyboard controls still work if the browser
+                declines pointer lock for a local file.
+            */
+        }
+    }
+}
 
-                    let collZ = false;
-                    for (let box of wallBoxes) {
-                        if (box.intersectsBox(boxZ)) { collZ = true; break; }
-                    }
-                    if (!collZ) camera.position.z = nextPosZ.z;
-                }
-            }
+startButton.addEventListener("click", () => {
+    museumActive = true;
+    blocker.style.display = "none";
+    requestMuseumPointerLock();
+});
 
-            renderer.render(scene, camera);
+renderer.domElement.addEventListener("click", () => {
+    if (museumActive) {
+        requestMuseumPointerLock();
+    }
+});
+
+document.addEventListener("pointerlockchange", () => {
+    isPointerLocked =
+        document.pointerLockElement === renderer.domElement;
+});
+
+document.addEventListener("mousemove", event => {
+    if (!isPointerLocked) {
+        return;
+    }
+
+    yaw -= event.movementX * 0.002;
+    pitch -= event.movementY * 0.002;
+
+    pitch = Math.max(
+        -Math.PI / 2 + 0.08,
+        Math.min(Math.PI / 2 - 0.08, pitch)
+    );
+
+    camera.rotation.set(pitch, yaw, 0, "YXZ");
+});
+
+document.addEventListener("mousedown", event => {
+    if (
+        event.button === 0 &&
+        museumActive &&
+        isPointerLocked
+    ) {
+        isMouseDown = true;
+    }
+});
+
+document.addEventListener("mouseup", event => {
+    if (event.button === 0) {
+        isMouseDown = false;
+    }
+});
+
+document.addEventListener("keydown", event => {
+    if (Object.prototype.hasOwnProperty.call(keys, event.code)) {
+        keys[event.code] = true;
+        event.preventDefault();
+    }
+});
+
+document.addEventListener("keyup", event => {
+    if (Object.prototype.hasOwnProperty.call(keys, event.code)) {
+        keys[event.code] = false;
+        event.preventDefault();
+    }
+});
+
+
+/* ============================================================
+   10. MOVEMENT AND COLLISION
+   ============================================================ */
+
+const clock = new THREE.Clock();
+const movementDirection = new THREE.Vector3();
+const movementVelocity = new THREE.Vector3();
+
+const walkingSpeed = 8;
+const turningSpeed = 1.9;
+
+function collidesAt(position) {
+    const playerBox = new THREE.Box3(
+        new THREE.Vector3(
+            position.x - 1,
+            0,
+            position.z - 1
+        ),
+        new THREE.Vector3(
+            position.x + 1,
+            10,
+            position.z + 1
+        )
+    );
+
+    for (const wallBox of wallBoxes) {
+        if (wallBox.intersectsBox(playerBox)) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+function moveCamera(deltaSeconds) {
+    if (!museumActive) {
+        return;
+    }
+
+    if (keys.ArrowLeft) {
+        yaw += turningSpeed * deltaSeconds;
+    }
+
+    if (keys.ArrowRight) {
+        yaw -= turningSpeed * deltaSeconds;
+    }
+
+    camera.rotation.set(pitch, yaw, 0, "YXZ");
+
+    const movingForward =
+        isMouseDown || keys.ArrowUp;
+
+    const movingBackward =
+        keys.ArrowDown;
+
+    movementVelocity.set(0, 0, 0);
+
+    if (movingForward || movingBackward) {
+        camera.getWorldDirection(movementDirection);
+        movementDirection.y = 0;
+        movementDirection.normalize();
+
+        if (movingForward) {
+            movementVelocity.addScaledVector(
+                movementDirection,
+                walkingSpeed * deltaSeconds
+            );
         }
 
-        // Window resize handler
-        window.addEventListener('resize', () => {
-            camera.aspect = window.innerWidth / window.innerHeight;
-            camera.updateProjectionMatrix();
-            renderer.setSize(window.innerWidth, window.innerHeight);
-        });
+        if (movingBackward) {
+            movementVelocity.addScaledVector(
+                movementDirection,
+                -walkingSpeed * deltaSeconds
+            );
+        }
+    }
 
-        // Start animation loop
-        animate();
-    </script>
+    if (movementVelocity.lengthSq() === 0) {
+        return;
+    }
+
+    /*
+        Test X and Z separately so the player slides along walls.
+    */
+    const nextX = camera.position.clone();
+    nextX.x += movementVelocity.x;
+
+    if (!collidesAt(nextX)) {
+        camera.position.x = nextX.x;
+    }
+
+    const nextZ = camera.position.clone();
+    nextZ.z += movementVelocity.z;
+
+    if (!collidesAt(nextZ)) {
+        camera.position.z = nextZ.z;
+    }
+}
+
+
+/* ============================================================
+   11. ANIMATION LOOP
+   ============================================================ */
+
+function animate() {
+    requestAnimationFrame(animate);
+
+    const deltaSeconds = Math.min(clock.getDelta(), 0.05);
+    const elapsedTime = clock.elapsedTime;
+
+    sculpture.rotation.x = elapsedTime * 0.35;
+    sculpture.rotation.y = elapsedTime * 0.42;
+
+    moveCamera(deltaSeconds);
+
+    renderer.render(scene, camera);
+}
+
+animate();
+
+
+/* ============================================================
+   12. WINDOW RESIZING
+   ============================================================ */
+
+window.addEventListener("resize", () => {
+    camera.aspect =
+        window.innerWidth / window.innerHeight;
+
+    camera.updateProjectionMatrix();
+
+    renderer.setPixelRatio(
+        Math.min(window.devicePixelRatio, 2)
+    );
+
+    renderer.setSize(
+        window.innerWidth,
+        window.innerHeight
+    );
+});
+</script>
+
 </body>
 </html>
